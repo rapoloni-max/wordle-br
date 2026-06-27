@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wordle BR</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: #121213;
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    user-select: none;
+  }
+
+  header {
+    width: 100%;
+    max-width: 500px;
+    border-bottom: 1px solid #3a3a3c;
+    padding: 14px 0;
+    text-align: center;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 4px;
+  }
+
+  #msg {
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    font-weight: 600;
+    color: #fff;
+    background: transparent;
+    transition: opacity 0.4s;
+  }
+
+  #msg span {
+    background: #fff;
+    color: #121213;
+    padding: 6px 16px;
+    border-radius: 6px;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  #msg span.show { opacity: 1; }
+
+  #board {
+    display: grid;
+    grid-template-rows: repeat(6, 62px);
+    gap: 5px;
+    padding: 20px 0 10px;
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: repeat(5, 62px);
+    gap: 5px;
+  }
+
+  .tile {
+    width: 62px;
+    height: 62px;
+    border: 2px solid #3a3a3c;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 32px;
+    font-weight: 700;
+    text-transform: uppercase;
+    transition: border-color 0.1s;
+    position: relative;
+  }
+
+  .tile.filled { border-color: #565758; }
+
+  .tile.pop {
+    animation: pop 0.1s ease;
+  }
+
+  .tile.shake {
+    animation: shake 0.5s ease;
+  }
+
+  .tile.flip {
+    animation: flip 0.5s ease forwards;
+  }
+
+  .tile.correct { --bg: #538d4e; }
+  .tile.present { --bg: #b59f3b; }
+  .tile.absent  { --bg: #3a3a3c; }
+
+  @keyframes pop {
+    0%   { transform: scale(1); }
+    50%  { transform: scale(1.12); }
+    100% { transform: scale(1); }
+  }
+
+  @keyframes shake {
+    0%,100% { transform: translateX(0); }
+    20%     { transform: translateX(-6px); }
+    40%     { transform: translateX(6px); }
+    60%     { transform: translateX(-4px); }
+    80%     { transform: translateX(4px); }
+  }
+
+  @keyframes flip {
+    0%   { transform: rotateX(0deg); background: #121213; border-color: #565758; }
+    49%  { transform: rotateX(90deg); background: #121213; border-color: #565758; }
+    50%  { transform: rotateX(90deg); background: var(--bg); border-color: var(--bg); }
+    100% { transform: rotateX(0deg); background: var(--bg); border-color: var(--bg); }
+  }
+
+  #keyboard {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 0 24px;
+  }
+
+  .kb-row {
+    display: flex;
+    gap: 6px;
+    justify-content: center;
+  }
+
+  .key {
+    height: 58px;
+    min-width: 43px;
+    padding: 0 6px;
+    border: none;
+    border-radius: 4px;
+    background: #818384;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    text-transform: uppercase;
+    transition: background 0.3s;
+  }
+
+  .key.wide { min-width: 65px; font-size: 12px; }
+  .key:active { filter: brightness(0.85); }
+
+  .key.correct { background: #538d4e; }
+  .key.present { background: #b59f3b; }
+  .key.absent  { background: #3a3a3c; }
+
+  #overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+  }
+  #overlay.show { display: flex; }
+
+  #modal {
+    background: #1a1a1b;
+    border: 1px solid #3a3a3c;
+    border-radius: 14px;
+    padding: 32px 40px;
+    text-align: center;
+    max-width: 320px;
+    width: 90%;
+  }
+
+  #modal h2 { font-size: 20px; margin-bottom: 8px; }
+  #modal p  { color: #818384; font-size: 14px; margin-bottom: 6px; }
+  #modal .answer { font-size: 28px; font-weight: 700; letter-spacing: 4px; color: #538d4e; margin: 10px 0 20px; }
+
+  #modal button {
+    background: #538d4e;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 12px 28px;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    letter-spacing: 1px;
+  }
+  #modal button:hover { background: #6aaf64; }
+</style>
+</head>
+<body>
+
+<header>WORDLE BR</header>
+
+<div id="msg"><span id="msg-text"></span></div>
+
+<div id="board"></div>
+
+<div id="keyboard">
+  <div class="kb-row" id="row1"></div>
+  <div class="kb-row" id="row2"></div>
+  <div class="kb-row" id="row3"></div>
+</div>
+
+<div id="overlay">
+  <div id="modal">
+    <h2 id="modal-title">🎉</h2>
+    <p id="modal-sub"></p>
+    <div class="answer" id="modal-answer"></div>
+    <button onclick="restart()">Jogar novamente</button>
+  </div>
+</div>
+
+<script>
+const WORDS = [
+  "ABRIR","ACASO","ACENO","ACERVO","AÇÃO","ACIMA","ACORDE","ACUSA","ADEUS","ADOÇA",
+  "AGORA","ÁGUA","AINDA","AJUDA","ALUNO","AMADO","AMIGO","AMORA","ANDAR","ANTES",
+  "ANZOL","APITO","APOIO","ARAME","AREIA","ARMAR","ARTES","ASSAR","ATIVO","ATRÁS",
+  "AVISO","AVIÃO","AZEDO","AZUL","BAIXO","BANCO","BARCO","BATER","BEBÊS","BEIJO",
+  "BEIRA","BELAS","BENTO","BERÇO","BOATO","BOCAL","BOLSO","BONITO","BRAVO","BRISA",
+  "BRILHO","BURRO","CABEÇA","CABER","CABRA","CACHO","CAÇAR","CALAR","CALVO","CAMPO",
+  "CANTO","CAPAZ","CARNE","CARTA","CASCA","CASCO","CAUSA","CAVAR","CEDER","CERTO",
+  "CHAMA","CHAVE","CHUVA","CICLO","CINTO","CIRCO","CISCO","COBRIR","COISA","COLER",
+  "COLMO","COLOR","COMET","COMUM","CONCA","CONDE","CONGO","CONTA","CORDA","CORPO",
+  "CORVO","COSTA","COURO","CRAVO","CRIAR","CRIME","CRISE","CRUEL","CURAR","CURVA",
+  "DANÇA","DENTE","DESVIO","DIABO","DIFÍCIL","DIZER","DOBRA","DOIDO","DOTAR","DROGA",
+  "DÚVIDA","EDUCA","ÉGUA","ELEVA","EMBALO","EMITE","ENCANTO","ENTÃO","ENTRE","ÉPOCA",
+  "ERGUE","ERRAR","ERVA","ESCURO","ESFERA","ESPAÇO","ESTAR","ETAPA","EVITA","EXAME",
+  "FALAR","FALSO","FAMOSA","FARINHA","FAVOR","FEBRE","FELIZ","FENDA","FERRA","FESTA",
+  "FIAPO","FILHA","FILHO","FIRMA","FITAR","FLAUTA","FLOCO","FLUIR","FOBIA","FOCAR",
+  "FOFOCA","FOLHA","FORÇA","FORMA","FORTE","FOSSO","FRACO","FRASE","FREIO","FRENTE",
+  "FRUTO","FUGIR","FUMAR","FUNDO","FUNGO","FURAR","FUSÃO","GAIOLA","GARFO","GARRA",
+  "GATOS","GELAR","GÊNIO","GERAR","GESTOS","GIRAR","GLOBO","GORDO","GOSTAR","GRANA",
+  "GRAÇA","GRITO","GRUPO","GUARDA","GUIAR","GUIZO","HAVER","HERÓI","HORAS","HUMOR",
+  "IDEAL","IGUAL","ILHAR","IMAGEM","IMERSO","IMPOR","ÍNDIO","INGÊNUO","INÍCIO","INVES",
+  "IRONIA","ISOLAR","ITENS","JANTAR","JOGAR","JOVEM","JUSTO","LAÇO","LADRÃO","LANÇA",
+  "LARGO","LAVAR","LEBRE","LEITURA","LENDA","LEVAR","LIDAR","LIGAR","LIMPO","LINHA",
+  "LISONJA","LISTA","LIVRO","LOUCO","LOUVAR","LUFADA","LUGAR","LUTAR","MAÇÃ","MAIOR",
+  "MAMAR","MANGA","MANSA","MANTO","MARCA","MASSA","MATAR","MATIZ","MEDIR","MEIAS",
+  "MELHOR","MESMO","METÁFORA","MIRAR","MISTO","MOLAR","MOLHO","MONTE","MORAL","MORTO",
+  "MOSCA","MOSTRAR","MOURO","MUDANÇA","MUNDO","MÚSICO","NADAR","NASCE","NAVIO","NERVO",
+  "NINHO","NOBRE","NOÇÃO","NOITE","NORMA","NOTÍCIA","NUVEM","OBRAS","OBTER","ÓCULOS",
+  "ÓDIO","OLHAR","ONDE","OPÇÃO","ORDEM","ORGULHO","OUTRO","OUVIR","PAGAR","PALCO",
+  "PANOS","PAPAI","PAPEL","PARAR","PASMO","PASSO","PEDIR","PEDRA","PEGAR","PEIXE",
+  "PENA","PERDA","PERTO","PIANO","PICAR","PILHA","PINHA","PINTAR","PISAR","PISTA",
+  "PLANO","PLENO","POBRE","PODAR","PODER","POEMA","POLVO","POMAR","PONHO","PONTO",
+  "PORTA","POSSE","POSTO","POUPAR","PRAÇA","PRATO","PRAZO","PRETO","PRIMA","PRIOR",
+  "PROVA","PULSAR","PULAR","PUXAR","QUASE","QUEDA","QUERER","RÁDIO","RAIVA","RALAR",
+  "RAMAL","RATO","RAZÃO","REAIS","REDES","REGRA","REINO","RENDA","RETER","REVÉS",
+  "RIGOR","RISCO","RIVAL","ROLAR","ROLHA","ROMBO","ROSTO","ROUPA","RUÍDO","SAÍDA",
+  "SALSA","SALVO","SAMBA","SAQUE","SEARA","SECAR","SENHA","SENSO","SÉRIE","SERVO",
+  "SILÊNCIO","SINO","SOBRE","SOLAR","SOLTO","SORTE","SUAVE","SUMIR","SURDO","SUSTO",
+  "TACHA","TARDE","TAREFA","TÁTICO","TELAS","TEMPO","TERNO","TERRA","TIGRE","TIMBRE",
+  "TOCAR","TOLDO","TOMAR","TORNO","TOTAL","TOURO","TRAÇO","TRAMA","TROCA","TROÇA",
+  "TUMOR","TURMA","ÚNICO","UNIDO","VAPOR","VASTO","VELAR","VENTO","VERDE","VERSO",
+  "VIAGEM","VIGOR","VINHO","VISÃO","VISTA","VOLTA","VOVÓ","ZEBRA","ZUMAR"
+].filter(w => w.length === 5);
+
+const KB_ROWS = [
+  ["Q","W","E","R","T","Y","U","I","O","P"],
+  ["A","S","D","F","G","H","J","K","L"],
+  ["ENTER","Z","X","C","V","B","N","M","⌫"]
+];
+
+let answer, currentRow, currentCol, board, keyState, gameOver;
+
+function pickWord() {
+  return WORDS[Math.floor(Math.random() * WORDS.length)];
+}
+
+function buildBoard() {
+  const boardEl = document.getElementById("board");
+  boardEl.innerHTML = "";
+  board = [];
+  for (let r = 0; r < 6; r++) {
+    const row = document.createElement("div");
+    row.className = "row";
+    board.push([]);
+    for (let c = 0; c < 5; c++) {
+      const tile = document.createElement("div");
+      tile.className = "tile";
+      row.appendChild(tile);
+      board[r].push(tile);
+    }
+    boardEl.appendChild(row);
+  }
+}
+
+function buildKeyboard() {
+  keyState = {};
+  KB_ROWS.forEach((keys, i) => {
+    const row = document.getElementById("row" + (i + 1));
+    row.innerHTML = "";
+    keys.forEach(k => {
+      const btn = document.createElement("button");
+      btn.className = "key" + (k.length > 1 && k !== "⌫" ? " wide" : "");
+      btn.textContent = k;
+      btn.dataset.key = k;
+      btn.addEventListener("click", () => handleKey(k));
+      row.appendChild(btn);
+      if (k !== "ENTER" && k !== "⌫") keyState[k] = "idle";
+    });
+  });
+}
+
+function restart() {
+  document.getElementById("overlay").classList.remove("show");
+  answer = pickWord();
+  currentRow = 0;
+  currentCol = 0;
+  gameOver = false;
+  buildBoard();
+  buildKeyboard();
+  showMsg("");
+}
+
+function showMsg(text, duration = 1800) {
+  const el = document.getElementById("msg-text");
+  el.textContent = text;
+  if (text) {
+    el.classList.add("show");
+    if (duration > 0) setTimeout(() => el.classList.remove("show"), duration);
+  } else {
+    el.classList.remove("show");
+  }
+}
+
+function handleKey(key) {
+  if (gameOver) return;
+  if (key === "⌫" || key === "BACKSPACE") {
+    deleteLetter();
+  } else if (key === "ENTER") {
+    submitGuess();
+  } else if (/^[A-ZÇÃÕÂÊÔÁÉÍÓÚÀÈÌÒÙÄËÏÖÜÑ]$/.test(key)) {
+    addLetter(key);
+  }
+}
+
+function addLetter(letter) {
+  if (currentCol >= 5) return;
+  const tile = board[currentRow][currentCol];
+  tile.textContent = letter;
+  tile.classList.add("filled");
+  tile.classList.remove("pop");
+  void tile.offsetWidth;
+  tile.classList.add("pop");
+  currentCol++;
+}
+
+function deleteLetter() {
+  if (currentCol <= 0) return;
+  currentCol--;
+  const tile = board[currentRow][currentCol];
+  tile.textContent = "";
+  tile.classList.remove("filled");
+}
+
+function submitGuess() {
+  if (currentCol < 5) {
+    showMsg("Palavra incompleta");
+    shakeRow(currentRow);
+    return;
+  }
+
+  const guess = board[currentRow].map(t => t.textContent).join("");
+  const result = evaluate(guess, answer);
+
+  flipRow(currentRow, result, guess, () => {
+    updateKeys(guess, result);
+
+    if (guess === answer) {
+      gameOver = true;
+      const msgs = ["Incrível! 🔥","Excelente!","Muito bem!","Boa!","Ufa, por pouco!","Sorte grande!"];
+      setTimeout(() => endGame(true, msgs[currentRow] || ""), 400);
+    } else {
+      currentRow++;
+      currentCol = 0;
+      if (currentRow >= 6) {
+        gameOver = true;
+        setTimeout(() => endGame(false), 400);
+      }
+    }
+  });
+}
+
+function evaluate(guess, answer) {
+  const result = Array(5).fill("absent");
+  const ansArr = answer.split("");
+  const guessArr = guess.split("");
+  const used = Array(5).fill(false);
+
+  for (let i = 0; i < 5; i++) {
+    if (guessArr[i] === ansArr[i]) {
+      result[i] = "correct";
+      used[i] = true;
+    }
+  }
+  for (let i = 0; i < 5; i++) {
+    if (result[i] === "correct") continue;
+    for (let j = 0; j < 5; j++) {
+      if (!used[j] && guessArr[i] === ansArr[j]) {
+        result[i] = "present";
+        used[j] = true;
+        break;
+      }
+    }
+  }
+  return result;
+}
+
+function flipRow(row, result, guess, callback) {
+  const tiles = board[row];
+  tiles.forEach((tile, i) => {
+    setTimeout(() => {
+      tile.style.setProperty("--bg", "");
+      tile.classList.add(result[i]);
+      tile.classList.add("flip");
+      if (i === 4 && callback) setTimeout(callback, 300);
+    }, i * 300);
+  });
+}
+
+function shakeRow(row) {
+  board[row].forEach(tile => {
+    tile.classList.remove("shake");
+    void tile.offsetWidth;
+    tile.classList.add("shake");
+  });
+}
+
+function updateKeys(guess, result) {
+  const priority = { correct: 3, present: 2, absent: 1, idle: 0 };
+  guess.split("").forEach((letter, i) => {
+    const cur = keyState[letter] || "idle";
+    if (priority[result[i]] > priority[cur]) {
+      keyState[letter] = result[i];
+      const btn = document.querySelector(`.key[data-key="${letter}"]`);
+      if (btn) {
+        btn.classList.remove("correct", "present", "absent");
+        btn.classList.add(result[i]);
+      }
+    }
+  });
+}
+
+function endGame(won, subtitle = "") {
+  document.getElementById("modal-title").textContent = won ? "Você ganhou! 🎉" : "Que pena...";
+  document.getElementById("modal-sub").textContent = won
+    ? subtitle + (currentRow === 0 ? "" : ` em ${currentRow + 1} tentativas`)
+    : "A palavra era:";
+  document.getElementById("modal-answer").textContent = answer;
+  document.getElementById("overlay").classList.add("show");
+}
+
+document.addEventListener("keydown", e => {
+  const k = e.key.toUpperCase();
+  if (k === "BACKSPACE") handleKey("⌫");
+  else if (k === "ENTER") handleKey("ENTER");
+  else if (k.length === 1) handleKey(k);
+});
+
+restart();
+</script>
+</body>
+</html>
